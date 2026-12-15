@@ -74,19 +74,17 @@ export class SessionsGateway
       const userId = decoded.sub || decoded.userId;
       const role = decoded.role || 'user';
 
-      // Immediately register in map synchronously
       this.socketUserMap.set(client.id, { userId, role });
+
+      // Join personal room
       client.join(`user:${userId}`);
 
-      // Asynchronously resolve expert profile if expert
       const expertProfile = await this.prisma.expertProfile.findUnique({
         where: { userId },
       });
       if (expertProfile) {
-        const currentMeta = this.socketUserMap.get(client.id);
-        if (currentMeta) {
-          currentMeta.expertId = expertProfile.id;
-        }
+        const meta = this.socketUserMap.get(client.id);
+        if (meta) meta.expertId = expertProfile.id;
         client.join(`expert:${expertProfile.id}`);
         this.logger.log(`Expert socket joined room expert:${expertProfile.id}`);
       }
@@ -116,20 +114,34 @@ export class SessionsGateway
     }
   }
 
+  private async resolveExpertId(client: Socket): Promise<string | undefined> {
+    const userMeta = this.socketUserMap.get(client.id);
+    if (!userMeta) return undefined;
+    if (userMeta.expertId) return userMeta.expertId;
+    const expertProfile = await this.prisma.expertProfile.findUnique({
+      where: { userId: userMeta.userId },
+    });
+    if (expertProfile) {
+      userMeta.expertId = expertProfile.id;
+      client.join(`expert:${expertProfile.id}`);
+    }
+    return userMeta.expertId;
+  }
+
   @SubscribeMessage('expert:register_presence')
   async handleExpertRegister(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { expertId: string; status?: PresenceStatus },
+    @MessageBody() data: { expertId?: string; status?: PresenceStatus },
   ) {
-    const userMeta = this.socketUserMap.get(client.id);
-    if (userMeta) {
-      userMeta.expertId = data.expertId;
+    const expertId = await this.resolveExpertId(client);
+    if (!expertId) {
+      return { error: 'FORBIDDEN: Only verified experts can register presence' };
     }
 
-    client.join(`expert:${data.expertId}`);
-    const status = data.status || 'ONLINE';
-    await this.presenceService.setPresence(data.expertId, status);
-    return { success: true, expertId: data.expertId, status };
+    client.join(`expert:${expertId}`);
+    const status = data?.status || 'ONLINE';
+    await this.presenceService.setPresence(expertId, status);
+    return { success: true, expertId, status };
   }
 
   @SubscribeMessage('presence:set')
@@ -137,11 +149,15 @@ export class SessionsGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() data: { expertId?: string; status: PresenceStatus },
   ) {
-    const userMeta = this.socketUserMap.get(client.id);
-    const targetExpertId = data.expertId || userMeta?.expertId;
-    if (targetExpertId) {
-      await this.presenceService.setPresence(targetExpertId, data.status);
+    const expertId = await this.resolveExpertId(client);
+    if (!expertId) {
+      return { error: 'FORBIDDEN: Only verified experts can update presence' };
     }
+    if (data.expertId && data.expertId !== expertId) {
+      return { error: 'FORBIDDEN: Cannot modify another expert presence' };
+    }
+    client.join(`expert:${expertId}`);
+    await this.presenceService.setPresence(expertId, data.status);
     return { success: true, status: data.status };
   }
 
@@ -211,9 +227,15 @@ export class SessionsGateway
     const userMeta = this.socketUserMap.get(client.id);
     if (!userMeta) return { error: 'UNAUTHORIZED' };
 
-    client.join(`session:${data.sessionId}`);
-    await this.sessionsService.confirmJoin(userMeta.userId, data.sessionId);
-    return { success: true, joined: true };
+    try {
+      // Verify participant ownership before joining the session room
+      await this.sessionsService.getSessionDetails(data.sessionId, userMeta.userId);
+      client.join(`session:${data.sessionId}`);
+      await this.sessionsService.confirmJoin(userMeta.userId, data.sessionId);
+      return { success: true, joined: true };
+    } catch (err: any) {
+      return { error: err.message };
+    }
   }
 
   @SubscribeMessage('session:disconnect')
@@ -227,34 +249,22 @@ export class SessionsGateway
     this.sessionsService.handleDisconnect(userMeta.userId, data.sessionId);
   }
 
-  private getUserIdFromSocket(client: Socket): string | undefined {
-    const userMeta = this.socketUserMap.get(client.id);
-    if (userMeta?.userId) return userMeta.userId;
-    try {
-      const token =
-        client.handshake.auth?.token ||
-        client.handshake.headers?.authorization?.replace('Bearer ', '');
-      if (token) {
-        const decoded = this.jwtService.verify(token);
-        return decoded.sub || decoded.userId;
-      }
-    } catch (_) {}
-    return undefined;
-  }
-
   @SubscribeMessage('session:reconnect')
   async handleSessionReconnect(
     @ConnectedSocket() client: Socket,
     @MessageBody() data: { sessionId: string },
   ) {
-    const userId = this.getUserIdFromSocket(client);
-    this.logger.log(`Reconnect requested for session ${data?.sessionId} by socket ${client.id} (user: ${userId})`);
-    if (!userId) return { error: 'UNAUTHORIZED' };
+    const userMeta = this.socketUserMap.get(client.id);
+    if (!userMeta) return { error: 'UNAUTHORIZED' };
 
-    client.join(`session:${data.sessionId}`);
-    const reconnected = await this.sessionsService.handleReconnect(userId, data.sessionId);
-    this.logger.log(`Session ${data.sessionId} reconnect result: ${reconnected}`);
-    return { success: reconnected };
+    try {
+      await this.sessionsService.getSessionDetails(data.sessionId, userMeta.userId);
+      client.join(`session:${data.sessionId}`);
+      const reconnected = await this.sessionsService.handleReconnect(userMeta.userId, data.sessionId);
+      return { success: reconnected };
+    } catch (err: any) {
+      return { error: err.message };
+    }
   }
 
   @SubscribeMessage('session:end')
@@ -290,3 +300,4 @@ export class SessionsGateway
     return { success: true, messageId: msg.id };
   }
 }
+

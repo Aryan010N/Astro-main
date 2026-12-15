@@ -245,9 +245,14 @@ export default function ExpertsAdminPage() {
           </Title>
         </div>
 
-        <Button icon={<LogoutOutlined />} onClick={handleLogout} style={{ color: '#EF4444' }}>
-          Sign Out
-        </Button>
+        <Space>
+          <Button onClick={() => router.push('/reviews')}>
+            Review Moderation
+          </Button>
+          <Button icon={<LogoutOutlined />} onClick={handleLogout} style={{ color: '#EF4444' }}>
+            Sign Out
+          </Button>
+        </Space>
       </div>
 
       <div style={{ padding: '32px' }}>

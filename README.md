@@ -246,9 +246,10 @@ Following `astro-app-project-phases.md`:
 | **Phase 2** | Monorepo scaffolding, Auth service, Expert KYC & Admin approval workflows | Completed |
 | **Phase 3** | Wallet ledger, recharge slabs, Razorpay API integration & webhooks | Completed |
 | **Phase 4** | Redis presence tracking, 1:1 session engine, state machine & per-second billing | Completed |
-| **Phase 5** | Extended Chat features (rich media, read receipts, attachments) | Up Next |
-| **Phase 6** | Audio & Video calling infrastructure (Agora integration) | Planned |
-| **Phase 7** | Ratings, reviews, sorting algorithms & search discovery | Planned |
+| **Phase 5** | Extended Chat features (rich media, read receipts, attachments) | Deferred (Chat MVP live in Phase 4) |
+| **Phase 6** | Reviews, expert profile, discovery search/filters & admin moderation | Completed |
+| **Phase 7** | Free Tools (Daily horoscope, Kundli, Compatibility — acquisition funnel) | Up Next |
+| **Phase 8** | Audio & Video calling infrastructure (Agora/Twilio decision required) | Decision Point / Planned |
 | **Phase 8** | Fraud prevention, call drop compensation & dispute handling | Planned |
 | **Phase 9** | Advanced Admin tools, payout settlement batches & analytics | Planned |
 | **Phase 10** | Production security hardening, load testing & store submissions | Planned |

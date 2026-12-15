@@ -98,15 +98,16 @@ This covers everything from idea to post-launch, across Product, Design, Enginee
 
 ---
 
-## PHASE 6 — Reviews, Profiles & Discovery (Week 9–11)
+## PHASE 6 — Reviews, Profiles & Discovery (Week 9–11) [COMPLETED]
 
-- [ ] Expert listing with filters (expertise, language, price, rating)
-- [ ] Expert profile page (full detail + reviews)
-- [ ] Rating & review submission flow
-- [ ] Search functionality
-- [ ] "Top Astrologer" / "New" / "Offer" sorting logic
+- [x] Expert listing with filters (expertise, language, price, rating, search, sort)
+- [x] Expert profile page (full detail + verified reviews)
+- [x] Post-session rating & review submission flow (tied to completed session ID, duplicate-protected)
+- [x] Expert-side rating & review visibility on Astrologer Dashboard
+- [x] Admin Panel review moderation (`/reviews`: flag/remove abusive reviews with rating recalculation)
+- [x] Automated end-to-end test suite (`tests/reviews-discovery-e2e.mjs`)
 
-**Output:** Full discovery experience — users can find and evaluate experts easily.
+**Output:** Full discovery & verified review experience — users can filter/search experts, leave post-session reviews, and admins can moderate reviews.
 
 ---
 

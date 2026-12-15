@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -37,10 +38,24 @@ export class SessionsController {
   constructor(private readonly sessionsService: SessionsService) {}
 
   @Get('experts')
-  @ApiOperation({ summary: 'Get list of approved live experts with real-time presence' })
+  @ApiOperation({ summary: 'Get list of approved live experts with real-time presence & discovery filters' })
   @ApiResponse({ status: 200, description: 'List of experts with ONLINE/BUSY/OFFLINE status' })
-  async getExperts() {
-    return this.sessionsService.getApprovedExpertsWithPresence();
+  async getExperts(
+    @Query('search') search?: string,
+    @Query('expertise') expertise?: string,
+    @Query('language') language?: string,
+    @Query('maxPriceRupees') maxPriceRupees?: string,
+    @Query('minRating') minRating?: string,
+    @Query('sortBy') sortBy?: 'rating' | 'price_asc' | 'price_desc' | 'experience',
+  ) {
+    return this.sessionsService.getApprovedExpertsWithPresence({
+      search,
+      expertise,
+      language,
+      maxPricePaise: maxPriceRupees ? Math.round(Number(maxPriceRupees) * 100) : undefined,
+      minRating: minRating ? Number(minRating) : undefined,
+      sortBy,
+    });
   }
 
   @Get('active')
@@ -67,22 +82,22 @@ export class SessionsController {
   @Get(':id')
   @ApiOperation({ summary: 'Get consultation session details' })
   @ApiResponse({ status: 200, description: 'Session details' })
-  async getSession(@Param('id') id: string) {
-    return this.sessionsService.getSessionDetails(id);
+  async getSession(@Param('id') id: string, @CurrentUser('userId') userId: string) {
+    return this.sessionsService.getSessionDetails(id, userId);
   }
 
   @Get(':id/messages')
   @ApiOperation({ summary: 'Get chat messages for a session' })
   @ApiResponse({ status: 200, description: 'List of chat messages' })
-  async getMessages(@Param('id') id: string) {
-    return this.sessionsService.getSessionMessages(id);
+  async getMessages(@Param('id') id: string, @CurrentUser('userId') userId: string) {
+    return this.sessionsService.getSessionMessages(id, userId);
   }
 
   @Get(':id/summary')
   @ApiOperation({ summary: 'Get final billing summary for an ended session' })
   @ApiResponse({ status: 200, description: 'Final duration, billed paise/rupees, and reason' })
-  async getSummary(@Param('id') id: string) {
-    return this.sessionsService.getSessionSummary(id);
+  async getSummary(@Param('id') id: string, @CurrentUser('userId') userId: string) {
+    return this.sessionsService.getSessionSummary(id, userId);
   }
 
   @Post(':id/end')

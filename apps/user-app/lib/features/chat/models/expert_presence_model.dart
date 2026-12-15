@@ -9,6 +9,7 @@ class ExpertWithPresence {
   final double chatRateInRupees;
   final String chatRateInPaise;
   final double rating;
+  final int totalReviews;
   final int totalConsultations;
   final String presenceStatus; // ONLINE, BUSY, OFFLINE
 
@@ -23,6 +24,7 @@ class ExpertWithPresence {
     required this.chatRateInRupees,
     required this.chatRateInPaise,
     required this.rating,
+    this.totalReviews = 0,
     required this.totalConsultations,
     required this.presenceStatus,
   });
@@ -39,6 +41,7 @@ class ExpertWithPresence {
       chatRateInRupees: (json['chatRateInRupees'] as num?)?.toDouble() ?? 20.0,
       chatRateInPaise: json['chatRateInPaise']?.toString() ?? '2000',
       rating: (json['rating'] as num?)?.toDouble() ?? 5.0,
+      totalReviews: json['totalReviews'] as int? ?? 0,
       totalConsultations: json['totalConsultations'] as int? ?? 0,
       presenceStatus: json['presenceStatus'] as String? ?? 'OFFLINE',
     );
@@ -56,6 +59,7 @@ class ExpertWithPresence {
       chatRateInRupees: chatRateInRupees,
       chatRateInPaise: chatRateInPaise,
       rating: rating,
+      totalReviews: totalReviews,
       totalConsultations: totalConsultations,
       presenceStatus: presenceStatus ?? this.presenceStatus,
     );

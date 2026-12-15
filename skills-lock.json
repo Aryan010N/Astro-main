@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "rederive": {
+      "commit": "f8f4629de73a04ba23f40fe4659b629364fa47e9",
+      "computedHash": "1fcafbb15387d3aeb1043a5932a752911bb1a8ffcda291db42097ecbab8bb735",
+      "skillPath": "skills/rederive/SKILL.md",
+      "source": "EricJujianZou/rederive",
+      "sourceType": "github"
+    },
+    "security-best-practices": {
+      "commit": "790fa0e270b08398d381de1d759c1883d7daf810",
+      "computedHash": "fe837ca1ed110a05ac10194431ea66fecaa64f12205a7c329c1205628563ebde",
+      "skillPath": "packages/skills-catalog/skills/(security)/security-best-practices/SKILL.md",
+      "source": "tech-leads-club/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

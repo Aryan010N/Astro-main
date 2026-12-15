@@ -31,8 +31,11 @@ export class WebhooksController {
       throw new BadRequestException('Missing x-razorpay-signature header');
     }
 
-    const rawBody = req.rawBody || JSON.stringify(payload);
+    // Security: require exact rawBody bytes for HMAC SHA256 verification
+    if (!req.rawBody) {
+      throw new BadRequestException('Missing raw request body for webhook signature verification');
+    }
 
-    return this.walletService.handleWebhook(payload, signature, rawBody, eventId);
+    return this.walletService.handleWebhook(payload, signature, req.rawBody, eventId);
   }
 }

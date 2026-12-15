@@ -328,7 +328,102 @@ class _KycStatusScreenState extends ConsumerState<KycStatusScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 20),
+
+        // Ratings & Seeker Reviews Card
+        _buildReviewsCard(),
       ],
+    );
+  }
+
+  Widget _buildReviewsCard() {
+    final sessionState = ref.watch(expertSessionProvider);
+    final reviews = sessionState.myReviews;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.midnightSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppTheme.midnightBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Ratings & Reviews',
+                style: GoogleFonts.lora(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.goldLight,
+                ),
+              ),
+              Row(
+                children: [
+                  const Icon(Icons.star, color: AppTheme.goldAccent, size: 18),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${sessionState.averageRating.toStringAsFixed(1)} (${sessionState.totalReviews})',
+                    style: GoogleFonts.inter(
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.textPrimary,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (reviews.isEmpty)
+            Text(
+              'No seeker reviews yet.',
+              style: GoogleFonts.inter(color: AppTheme.textMuted, fontSize: 13),
+            )
+          else
+            ...reviews.take(5).map((r) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            r['authorName']?.toString() ?? 'Verified Seeker',
+                            style: GoogleFonts.inter(
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimary,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            '${r['rating']} ★',
+                            style: GoogleFonts.inter(
+                              color: AppTheme.goldAccent,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (r['comment'] != null && r['comment'].toString().isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          r['comment'].toString(),
+                          style: GoogleFonts.inter(
+                            color: AppTheme.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                )),
+        ],
+      ),
     );
   }
 

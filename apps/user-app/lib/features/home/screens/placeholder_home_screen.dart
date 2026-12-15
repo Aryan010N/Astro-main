@@ -9,12 +9,43 @@ import '../../wallet/screens/wallet_screen.dart';
 import '../../chat/providers/session_provider.dart';
 import '../../chat/models/expert_presence_model.dart';
 import '../../chat/screens/chat_screen.dart';
+import '../../chat/screens/expert_profile_screen.dart';
 
-class PlaceholderHomeScreen extends ConsumerWidget {
+class PlaceholderHomeScreen extends ConsumerStatefulWidget {
   const PlaceholderHomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlaceholderHomeScreen> createState() => _PlaceholderHomeScreenState();
+}
+
+class _PlaceholderHomeScreenState extends ConsumerState<PlaceholderHomeScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  String? _selectedExpertise;
+  String? _selectedLanguage;
+  double? _minRating;
+  String _sortBy = 'rating';
+
+  static const _expertiseOptions = ['Vedic', 'Kundali', 'Tarot', 'Numerology', 'Vastu'];
+  static const _languageOptions = ['Hindi', 'English', 'Sanskrit', 'Tamil'];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _applyFilters() {
+    ref.read(sessionProvider.notifier).fetchExperts(
+          search: _searchController.text,
+          expertise: _selectedExpertise,
+          language: _selectedLanguage,
+          minRating: _minRating,
+          sortBy: _sortBy,
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final authState = ref.watch(authStateProvider);
     final sessionState = ref.watch(sessionProvider);
     final walletState = ref.watch(walletStateProvider);
@@ -57,7 +88,13 @@ class PlaceholderHomeScreen extends ConsumerWidget {
         child: RefreshIndicator(
           onRefresh: () async {
             await Future.wait<void>([
-              ref.read(sessionProvider.notifier).fetchExperts(),
+              ref.read(sessionProvider.notifier).fetchExperts(
+                    search: _searchController.text,
+                    expertise: _selectedExpertise,
+                    language: _selectedLanguage,
+                    minRating: _minRating,
+                    sortBy: _sortBy,
+                  ),
               ref.read(walletStateProvider.notifier).fetchBalance(),
             ]);
           },
@@ -69,45 +106,100 @@ class PlaceholderHomeScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Verification Banner
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppTheme.success.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppTheme.success.withValues(alpha: 0.4)),
+                  // Search & Discovery Bar
+                  TextField(
+                    controller: _searchController,
+                    style: GoogleFonts.inter(color: AppTheme.textPrimary),
+                    decoration: InputDecoration(
+                      hintText: 'Search astrologer by name or specialty...',
+                      hintStyle: GoogleFonts.inter(color: AppTheme.textMuted, fontSize: 13),
+                      prefixIcon: const Icon(Icons.search, color: AppTheme.goldAccent),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, color: AppTheme.textMuted, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                _applyFilters();
+                              },
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: AppTheme.midnightSurface,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: AppTheme.midnightBorder),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: const BorderSide(color: AppTheme.midnightBorder),
+                      ),
                     ),
+                    onSubmitted: (_) => _applyFilters(),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Filter & Sort Chips
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        const Icon(Icons.check_circle_outline, color: AppTheme.success, size: 28),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Phase 4: Real-time Consultations Live',
-                                style: GoogleFonts.inter(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.success,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Redis Presence • Per-Second Billing Engine • Socket.io',
-                                style: GoogleFonts.inter(
-                                  fontSize: 12,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
+                        DropdownButton<String>(
+                          value: _sortBy,
+                          dropdownColor: AppTheme.midnightSurface,
+                          style: GoogleFonts.inter(color: AppTheme.goldAccent, fontSize: 12),
+                          underline: const SizedBox.shrink(),
+                          items: const [
+                            DropdownMenuItem(value: 'rating', child: Text('Top Rated')),
+                            DropdownMenuItem(value: 'price_asc', child: Text('Price: Low-High')),
+                            DropdownMenuItem(value: 'price_desc', child: Text('Price: High-Low')),
+                            DropdownMenuItem(value: 'experience', child: Text('Most Experienced')),
+                          ],
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _sortBy = val);
+                              _applyFilters();
+                            }
+                          },
                         ),
+                        const SizedBox(width: 8),
+                        FilterChip(
+                          label: Text('4.0+ ★', style: GoogleFonts.inter(fontSize: 12)),
+                          selected: _minRating == 4.0,
+                          selectedColor: AppTheme.goldAccent.withValues(alpha: 0.25),
+                          onSelected: (sel) {
+                            setState(() => _minRating = sel ? 4.0 : null);
+                            _applyFilters();
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                        ..._expertiseOptions.map((exp) => Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: FilterChip(
+                                label: Text(exp, style: GoogleFonts.inter(fontSize: 12)),
+                                selected: _selectedExpertise == exp,
+                                selectedColor: AppTheme.goldAccent.withValues(alpha: 0.25),
+                                onSelected: (sel) {
+                                  setState(() => _selectedExpertise = sel ? exp : null);
+                                  _applyFilters();
+                                },
+                              ),
+                            )),
+                        ..._languageOptions.map((lang) => Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: FilterChip(
+                                label: Text(lang, style: GoogleFonts.inter(fontSize: 12)),
+                                selected: _selectedLanguage == lang,
+                                selectedColor: AppTheme.goldAccent.withValues(alpha: 0.25),
+                                onSelected: (sel) {
+                                  setState(() => _selectedLanguage = sel ? lang : null);
+                                  _applyFilters();
+                                },
+                              ),
+                            )),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
 
                   // Astrologers Section
                   Row(
@@ -123,9 +215,7 @@ class PlaceholderHomeScreen extends ConsumerWidget {
                       ),
                       IconButton(
                         icon: const Icon(Icons.refresh, size: 20, color: AppTheme.goldAccent),
-                        onPressed: () {
-                          ref.read(sessionProvider.notifier).fetchExperts();
-                        },
+                        onPressed: _applyFilters,
                       ),
                     ],
                   ),
@@ -148,14 +238,16 @@ class PlaceholderHomeScreen extends ConsumerWidget {
                       ),
                       child: Center(
                         child: Text(
-                          'No approved astrologers currently online.\nCheck back soon!',
+                          'No matching astrologers found.\nTry adjusting your filters!',
                           textAlign: TextAlign.center,
                           style: GoogleFonts.inter(color: AppTheme.textMuted),
                         ),
                       ),
                     )
                   else
-                    ...sessionState.experts.map((expert) => _buildExpertCard(context, ref, expert, walletState.balanceInRupees)),
+                    ...sessionState.experts.map(
+                      (expert) => _buildExpertCard(context, ref, expert, walletState.balanceInRupees),
+                    ),
 
                   const SizedBox(height: 24),
 
@@ -216,7 +308,6 @@ class PlaceholderHomeScreen extends ConsumerWidget {
                             ],
                           ),
                           const Divider(height: 28, color: AppTheme.midnightBorder),
-
                           _buildDetailRow(
                             icon: Icons.fingerprint,
                             label: 'User ID',
@@ -227,12 +318,6 @@ class PlaceholderHomeScreen extends ConsumerWidget {
                             icon: Icons.account_balance_wallet_outlined,
                             label: 'Wallet Balance',
                             value: '₹${walletState.balanceInRupees.toStringAsFixed(2)}',
-                          ),
-                          const SizedBox(height: 10),
-                          _buildDetailRow(
-                            icon: Icons.security,
-                            label: 'Session Engine',
-                            value: 'Secured via Redis Locks & Server Clock',
                           ),
                         ],
                       ),
@@ -268,184 +353,191 @@ class PlaceholderHomeScreen extends ConsumerWidget {
           color: isOnline ? AppTheme.goldAccent.withValues(alpha: 0.3) : AppTheme.midnightBorder,
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Stack(
-                  children: [
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundColor: AppTheme.goldAccent.withValues(alpha: 0.15),
-                      child: Text(
-                        expert.name.isNotEmpty ? expert.name[0].toUpperCase() : 'A',
-                        style: GoogleFonts.lora(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.goldAccent,
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: statusColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: AppTheme.midnightSurface, width: 2),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => ExpertProfileScreen(expert: expert)),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Stack(
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              expert.name,
-                              style: GoogleFonts.lora(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.textPrimary,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                      CircleAvatar(
+                        radius: 24,
+                        backgroundColor: AppTheme.goldAccent.withValues(alpha: 0.15),
+                        child: Text(
+                          expert.name.isNotEmpty ? expert.name[0].toUpperCase() : 'A',
+                          style: GoogleFonts.lora(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.goldAccent,
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: AppTheme.goldAccent.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.star, size: 12, color: AppTheme.goldAccent),
-                                const SizedBox(width: 2),
-                                Text(
-                                  expert.rating.toStringAsFixed(1),
-                                  style: GoogleFonts.inter(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.goldAccent,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${expert.experienceYears} yrs exp • ${expert.expertise.take(2).join(', ')}',
-                        style: GoogleFonts.inter(
-                          fontSize: 12,
-                          color: AppTheme.textMuted,
                         ),
-                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: Container(
+                          width: 12,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: statusColor,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppTheme.midnightSurface, width: 2),
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Divider(height: 1, color: AppTheme.midnightBorder),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Rate',
-                      style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textMuted),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                expert.name,
+                                style: GoogleFonts.lora(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.textPrimary,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppTheme.goldAccent.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.star, size: 12, color: AppTheme.goldAccent),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    '${expert.rating.toStringAsFixed(1)} (${expert.totalReviews})',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.goldAccent,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${expert.experienceYears} yrs exp • ${expert.expertise.take(2).join(', ')}',
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            color: AppTheme.textMuted,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
-                    Text(
-                      '₹${expert.chatRateInRupees.toStringAsFixed(2)}/min',
-                      style: GoogleFonts.inter(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textPrimary,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Divider(height: 1, color: AppTheme.midnightBorder),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Rate',
+                        style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textMuted),
+                      ),
+                      Text(
+                        '₹${expert.chatRateInRupees.toStringAsFixed(2)}/min',
+                        style: GoogleFonts.inter(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isOnline ? AppTheme.goldAccent : AppTheme.midnightBackground,
+                      foregroundColor: isOnline ? AppTheme.midnightBackground : AppTheme.textMuted,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: BorderSide(
+                          color: isOnline ? AppTheme.goldAccent : AppTheme.midnightBorder,
+                        ),
                       ),
                     ),
-                  ],
-                ),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isOnline ? AppTheme.goldAccent : AppTheme.midnightBackground,
-                    foregroundColor: isOnline ? AppTheme.midnightBackground : AppTheme.textMuted,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      side: BorderSide(
-                        color: isOnline ? AppTheme.goldAccent : AppTheme.midnightBorder,
-                      ),
+                    icon: Icon(
+                      isOnline ? Icons.chat : (isBusy ? Icons.hourglass_empty : Icons.do_not_disturb),
+                      size: 16,
                     ),
-                  ),
-                  icon: Icon(
-                    isOnline ? Icons.chat : (isBusy ? Icons.hourglass_empty : Icons.do_not_disturb),
-                    size: 16,
-                  ),
-                  label: Text(
-                    isOnline ? 'Chat Now' : (isBusy ? 'Busy' : 'Offline'),
-                    style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.bold),
-                  ),
-                  onPressed: !isOnline
-                      ? null
-                      : () async {
-                          // Check 1-minute minimum balance
-                          if (userWalletRupees < expert.chatRateInRupees) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Minimum balance of ₹${expert.chatRateInRupees.toStringAsFixed(2)} required. Please recharge.',
+                    label: Text(
+                      isOnline ? 'Chat Now' : (isBusy ? 'Busy' : 'Offline'),
+                      style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: !isOnline
+                        ? null
+                        : () async {
+                            if (userWalletRupees < expert.chatRateInRupees) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Minimum balance of ₹${expert.chatRateInRupees.toStringAsFixed(2)} required. Please recharge.',
+                                  ),
+                                  action: SnackBarAction(
+                                    label: 'Recharge',
+                                    textColor: AppTheme.goldAccent,
+                                    onPressed: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(builder: (_) => const WalletScreen()),
+                                      );
+                                    },
+                                  ),
                                 ),
-                                action: SnackBarAction(
-                                  label: 'Recharge',
-                                  textColor: AppTheme.goldAccent,
-                                  onPressed: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(builder: (_) => const WalletScreen()),
-                                    );
-                                  },
+                              );
+                              return;
+                            }
+
+                            final success = await ref
+                                .read(sessionProvider.notifier)
+                                .requestSession(expert);
+
+                            if (success && context.mounted) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ChatScreen(expertName: expert.name),
                                 ),
-                              ),
-                            );
-                            return;
-                          }
-
-                          // Request session
-                          final success = await ref
-                              .read(sessionProvider.notifier)
-                              .requestSession(expert);
-
-                          if (success && context.mounted) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ChatScreen(expertName: expert.name),
-                              ),
-                            );
-                          }
-                        },
-                ),
-              ],
-            ),
-          ],
+                              );
+                            }
+                          },
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Post,
   Query,
@@ -8,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { WalletService } from './wallet.service.js';
+import { RazorpayService } from './razorpay.service.js';
 import { CreateRechargeOrderDto } from './dto/create-recharge-order.dto.js';
 import { SimulatePaymentDto } from './dto/simulate-payment.dto.js';
 import { DeductBalanceDto } from './dto/deduct-balance.dto.js';
@@ -19,7 +21,10 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class WalletController {
-  constructor(private readonly walletService: WalletService) {}
+  constructor(
+    private readonly walletService: WalletService,
+    private readonly razorpayService: RazorpayService,
+  ) {}
 
   @Post('recharge/create-order')
   @ApiOperation({ summary: 'Create a Razorpay order for wallet recharge' })
@@ -54,12 +59,17 @@ export class WalletController {
   }
 
   @Post('deduct')
-  @ApiOperation({ summary: 'Atomic balance deduction (for sessions and testing)' })
+  @ApiOperation({ summary: 'Atomic balance deduction (dev/test only; production uses server-side BillingEngine)' })
   @ApiResponse({ status: 200, description: 'Atomic balance deducted and ledger updated' })
   async deductBalance(
     @CurrentUser('userId') userId: string,
+    @CurrentUser('role') role: string,
     @Body() dto: DeductBalanceDto,
   ) {
+    // Security: prevent arbitrary client-initiated deductions in production
+    if (process.env.NODE_ENV === 'production' && role !== 'ADMIN') {
+      throw new ForbiddenException('Direct wallet deduction is disabled in production');
+    }
     return this.walletService.deductBalance(
       userId,
       dto.amountInPaise,
@@ -76,6 +86,10 @@ export class WalletController {
     @CurrentUser('userId') userId: string,
     @Body() dto: SimulatePaymentDto,
   ) {
+    // Security: never allow mock payment credits in production or live gateway mode
+    if (process.env.NODE_ENV === 'production' || !this.razorpayService.isMockModeEnabled()) {
+      throw new ForbiddenException('Mock payment simulation is only available in non-production mock mode');
+    }
     return this.walletService.simulatePayment(dto, userId);
   }
 }

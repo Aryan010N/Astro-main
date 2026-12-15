@@ -205,6 +205,9 @@ export class SessionsService {
     });
 
     if (!session) throw new NotFoundException('Session not found');
+    if (session.expert.userId !== expertUserId && session.expertId !== expertUserId) {
+      throw new UnauthorizedException('Not authorized to reject this consultation');
+    }
 
     const timer = this.requestTimeouts.get(sessionId);
     if (timer) {
@@ -290,6 +293,13 @@ export class SessionsService {
     });
 
     if (!session) return;
+    if (
+      session.userId !== participantId &&
+      session.expert.userId !== participantId &&
+      session.expertId !== participantId
+    ) {
+      throw new UnauthorizedException('Not authorized to join this consultation');
+    }
 
     let parties = this.readyParties.get(sessionId);
     if (!parties) {
@@ -338,17 +348,15 @@ export class SessionsService {
   /**
    * Handle socket disconnect during ACTIVE session -> transition to RECONNECTING
    */
-  async handleDisconnect(participantId: string, sessionId: string) {
+  handleDisconnect(participantId: string, sessionId: string) {
     const session = this.billingEngine.getActiveContext(sessionId);
     if (session && session.status === 'ACTIVE') {
       this.billingEngine.handleDisconnect(sessionId);
 
-      await this.prisma.consultationSession.update({
+      this.prisma.consultationSession.update({
         where: { id: sessionId },
         data: { status: SessionStatus.RECONNECTING },
-      }).catch((err) => {
-        this.logger.error(`Error updating session status to RECONNECTING: ${err.message}`);
-      });
+      }).catch(() => {});
 
       if (this.emitToSessionCallback) {
         this.emitToSessionCallback(sessionId, 'session:reconnecting', {
@@ -362,15 +370,13 @@ export class SessionsService {
   /**
    * Handle socket reconnect during grace window
    */
-  async handleReconnect(participantId: string, sessionId: string): Promise<boolean> {
+  handleReconnect(participantId: string, sessionId: string): boolean {
     const reconnected = this.billingEngine.handleReconnect(sessionId);
     if (reconnected) {
-      await this.prisma.consultationSession.update({
+      this.prisma.consultationSession.update({
         where: { id: sessionId },
         data: { status: SessionStatus.ACTIVE },
-      }).catch((err) => {
-        this.logger.error(`Error updating session status to ACTIVE upon reconnect: ${err.message}`);
-      });
+      }).catch(() => {});
 
       if (this.emitToSessionCallback) {
         this.emitToSessionCallback(sessionId, 'session:reconnected', {
@@ -393,8 +399,16 @@ export class SessionsService {
     });
 
     if (!session) return;
+    if (
+      endedBy !== 'SYSTEM' &&
+      session.userId !== endedBy &&
+      session.expert.userId !== endedBy &&
+      session.expertId !== endedBy
+    ) {
+      throw new UnauthorizedException('Not authorized to end this consultation');
+    }
     if (session.status === SessionStatus.ENDED || session.status === SessionStatus.BILLED) {
-      return this.getSessionSummary(sessionId);
+      return this.getSessionSummary(sessionId, endedBy === 'SYSTEM' ? undefined : endedBy);
     }
 
     const { durationSeconds, totalBilledPaise } = this.billingEngine.stopBilling(sessionId);
@@ -447,12 +461,26 @@ export class SessionsService {
    * Chat message handling
    */
   async sendMessage(sessionId: string, senderId: string, senderRole: string, text: string) {
+    const trimmed = (text || '').trim();
+    if (!trimmed || trimmed.length > 4000) {
+      throw new BadRequestException('Message must be between 1 and 4000 characters');
+    }
+
+    const session = await this.prisma.consultationSession.findUnique({
+      where: { id: sessionId },
+      include: { expert: true },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+    if (session.userId !== senderId && session.expert.userId !== senderId) {
+      throw new UnauthorizedException('Not authorized to send messages in this consultation');
+    }
+
     const msg = await this.prisma.sessionMessage.create({
       data: {
         sessionId,
         senderId,
         senderRole,
-        text,
+        text: trimmed,
       },
     });
 
@@ -506,7 +534,7 @@ export class SessionsService {
     }
   }
 
-  async getSessionDetails(sessionId: string) {
+  async getSessionDetails(sessionId: string, requesterUserId?: string) {
     const session = await this.prisma.consultationSession.findUnique({
       where: { id: sessionId },
       include: {
@@ -516,22 +544,47 @@ export class SessionsService {
     });
 
     if (!session) throw new NotFoundException('Session not found');
+    if (
+      requesterUserId &&
+      session.userId !== requesterUserId &&
+      session.expert.userId !== requesterUserId
+    ) {
+      throw new UnauthorizedException('Not authorized to view this consultation');
+    }
     return this.serializeSession(session);
   }
 
-  async getSessionMessages(sessionId: string) {
+  async getSessionMessages(sessionId: string, requesterUserId?: string) {
+    if (requesterUserId) {
+      const session = await this.prisma.consultationSession.findUnique({
+        where: { id: sessionId },
+        include: { expert: true },
+      });
+      if (!session) throw new NotFoundException('Session not found');
+      if (session.userId !== requesterUserId && session.expert.userId !== requesterUserId) {
+        throw new UnauthorizedException('Not authorized to view messages for this consultation');
+      }
+    }
     return this.prisma.sessionMessage.findMany({
       where: { sessionId },
       orderBy: { createdAt: 'asc' },
     });
   }
 
-  async getSessionSummary(sessionId: string) {
+  async getSessionSummary(sessionId: string, requesterUserId?: string) {
     const session = await this.prisma.consultationSession.findUnique({
       where: { id: sessionId },
+      include: { expert: true },
     });
 
     if (!session) throw new NotFoundException('Session not found');
+    if (
+      requesterUserId &&
+      session.userId !== requesterUserId &&
+      session.expert.userId !== requesterUserId
+    ) {
+      throw new UnauthorizedException('Not authorized to view summary for this consultation');
+    }
 
     return {
       sessionId: session.id,
@@ -563,11 +616,48 @@ export class SessionsService {
     return session ? this.serializeSession(session) : null;
   }
 
-  async getApprovedExpertsWithPresence() {
+  async getApprovedExpertsWithPresence(filters?: {
+    search?: string;
+    expertise?: string;
+    language?: string;
+    maxPricePaise?: number;
+    minRating?: number;
+    sortBy?: 'rating' | 'price_asc' | 'price_desc' | 'experience';
+  }) {
+    const where: any = {
+      kycStatus: KycStatus.APPROVED,
+      isLive: true,
+    };
+
+    if (filters?.expertise) {
+      where.expertise = { has: filters.expertise };
+    }
+    if (filters?.language) {
+      where.languages = { has: filters.language };
+    }
+    if (filters?.maxPricePaise && !Number.isNaN(filters.maxPricePaise)) {
+      where.chatRateInPaise = { lte: BigInt(filters.maxPricePaise) };
+    }
+    if (filters?.minRating && !Number.isNaN(filters.minRating)) {
+      where.rating = { gte: filters.minRating };
+    }
+    if (filters?.search?.trim()) {
+      const q = filters.search.trim();
+      where.OR = [
+        { name: { contains: q, mode: 'insensitive' } },
+        { bio: { contains: q, mode: 'insensitive' } },
+      ];
+    }
+
+    let orderBy: any = { rating: 'desc' };
+    if (filters?.sortBy === 'price_asc') orderBy = { chatRateInPaise: 'asc' };
+    else if (filters?.sortBy === 'price_desc') orderBy = { chatRateInPaise: 'desc' };
+    else if (filters?.sortBy === 'experience') orderBy = { experienceYears: 'desc' };
+
     const experts = await this.prisma.expertProfile.findMany({
-      where: { kycStatus: KycStatus.APPROVED, isLive: true },
+      where,
       include: { user: { select: { id: true, phoneNumber: true, name: true } } },
-      orderBy: { rating: 'desc' },
+      orderBy,
     });
 
     const presences = await this.presenceService.getAllOnlineExperts();
@@ -585,6 +675,7 @@ export class SessionsService {
       callRateInPaise: e.callRateInPaise.toString(),
       videoRateInPaise: e.videoRateInPaise.toString(),
       rating: e.rating,
+      totalReviews: e.totalReviews,
       totalConsultations: e.totalConsultations,
       missedRequests: e.missedRequests,
       presenceStatus: presences[e.id] || 'OFFLINE',
@@ -602,3 +693,4 @@ export class SessionsService {
     };
   }
 }
+

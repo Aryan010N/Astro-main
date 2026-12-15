@@ -24,10 +24,10 @@ export class BillingEngineService {
   private readonly activeSessions = new Map<string, ActiveSessionContext>();
   private tickerInterval?: NodeJS.Timeout;
 
-  // Configurable defaults (Section 7A spec: 5-10s ticks, 3m idle timeout, 15-20s grace window)
+  // Configurable defaults (can be overridden via env vars for fast testing)
   public tickIntervalSeconds = Number(process.env.SESSION_TICK_SECONDS || 5);
-  public idleTimeoutSeconds = Number(process.env.SESSION_IDLE_TIMEOUT_SECONDS || 180);
-  public graceWindowSeconds = Number(process.env.SESSION_GRACE_WINDOW_SECONDS || 20);
+  public idleTimeoutSeconds = Number(process.env.SESSION_IDLE_TIMEOUT_SECONDS || 180); // 3 minutes
+  public graceWindowSeconds = Number(process.env.SESSION_GRACE_WINDOW_SECONDS || 20); // 20 seconds
 
   private onBillingTickCallback?: (data: {
     sessionId: string;
@@ -261,3 +261,4 @@ export class BillingEngineService {
     this.activeSessions.clear();
   }
 }
+

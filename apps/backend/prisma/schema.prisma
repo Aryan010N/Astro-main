@@ -97,6 +97,7 @@ model User {
   expertProfile ExpertProfile?
   refreshTokens RefreshToken[]
   userSessions  ConsultationSession[] @relation("UserSessions")
+  reviewsGiven  SessionReview[]       @relation("UserReviews")
 
   @@map("users")
 }
@@ -122,6 +123,7 @@ model ExpertProfile {
   isLive             Boolean               @default(false) @map("is_live")
   totalConsultations Int                   @default(0) @map("total_consultations")
   rating             Float                 @default(5.0) @map("rating")
+  totalReviews       Int                   @default(0) @map("total_reviews")
   missedRequests     Int                   @default(0) @map("missed_requests")
   averageResponseSec Float                 @default(0.0) @map("average_response_sec")
   createdAt          DateTime              @default(now()) @map("created_at")
@@ -129,6 +131,7 @@ model ExpertProfile {
 
   user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   expertSessions ConsultationSession[] @relation("ExpertSessions")
+  reviews        SessionReview[]       @relation("ExpertReviews")
 
   @@index([kycStatus])
   @@map("expert_profiles")
@@ -156,10 +159,34 @@ model ConsultationSession {
   user     User             @relation("UserSessions", fields: [userId], references: [id], onDelete: Cascade)
   expert   ExpertProfile    @relation("ExpertSessions", fields: [expertId], references: [id], onDelete: Cascade)
   messages SessionMessage[]
+  review   SessionReview?
 
   @@index([userId, status])
   @@index([expertId, status])
   @@map("consultation_sessions")
+}
+
+model SessionReview {
+  id            String    @id @default(uuid()) @db.Uuid
+  sessionId     String    @unique @map("session_id") @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  expertId      String    @map("expert_id") @db.Uuid
+  rating        Int       @map("rating")
+  comment       String?   @map("comment")
+  isFlagged     Boolean   @default(false) @map("is_flagged")
+  flagReason    String?   @map("flag_reason")
+  isRemoved     Boolean   @default(false) @map("is_removed")
+  removedReason String?   @map("removed_reason")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  session ConsultationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User                @relation("UserReviews", fields: [userId], references: [id], onDelete: Cascade)
+  expert  ExpertProfile       @relation("ExpertReviews", fields: [expertId], references: [id], onDelete: Cascade)
+
+  @@index([expertId, isRemoved, createdAt(sort: Desc)])
+  @@index([isFlagged, isRemoved])
+  @@map("session_reviews")
 }
 
 model SessionMessage {

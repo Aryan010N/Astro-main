@@ -42,11 +42,23 @@ export class RazorpayService {
       this.keyId.includes('placeholder') ||
       this.keyId.startsWith('mock_');
 
+    // Security: fail fast in production if placeholder webhook secret is still configured
+    if (
+      process.env.NODE_ENV === 'production' &&
+      (!this.webhookSecret || this.webhookSecret.includes('placeholder'))
+    ) {
+      throw new Error('RAZORPAY_WEBHOOK_SECRET must be configured with a non-placeholder secret in production');
+    }
+
     if (this.isMockMode) {
       this.logger.log('RazorpayService running in MOCK mode with placeholder keys. Ready for live/test key swap.');
     } else {
       this.logger.log(`RazorpayService initialized in LIVE/TEST mode with Key ID: ${this.keyId.substring(0, 8)}...`);
     }
+  }
+
+  isMockModeEnabled(): boolean {
+    return this.isMockMode;
   }
 
   getPublicKey(): string {

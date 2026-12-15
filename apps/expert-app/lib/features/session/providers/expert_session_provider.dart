@@ -12,6 +12,9 @@ class ExpertSessionState {
   final ExpertActiveSession? activeSession;
   final List<ExpertChatMessage> messages;
   final Map<String, dynamic>? lastSummary;
+  final double averageRating;
+  final int totalReviews;
+  final List<Map<String, dynamic>> myReviews;
   final String? errorMessage;
 
   const ExpertSessionState({
@@ -20,6 +23,9 @@ class ExpertSessionState {
     this.activeSession,
     this.messages = const [],
     this.lastSummary,
+    this.averageRating = 5.0,
+    this.totalReviews = 0,
+    this.myReviews = const [],
     this.errorMessage,
   });
 
@@ -32,6 +38,9 @@ class ExpertSessionState {
     List<ExpertChatMessage>? messages,
     Map<String, dynamic>? lastSummary,
     bool clearLastSummary = false,
+    double? averageRating,
+    int? totalReviews,
+    List<Map<String, dynamic>>? myReviews,
     String? errorMessage,
   }) {
     return ExpertSessionState(
@@ -40,6 +49,9 @@ class ExpertSessionState {
       activeSession: clearActiveSession ? null : (activeSession ?? this.activeSession),
       messages: messages ?? this.messages,
       lastSummary: clearLastSummary ? null : (lastSummary ?? this.lastSummary),
+      averageRating: averageRating ?? this.averageRating,
+      totalReviews: totalReviews ?? this.totalReviews,
+      myReviews: myReviews ?? this.myReviews,
       errorMessage: errorMessage,
     );
   }
@@ -56,7 +68,10 @@ class ExpertSessionNotifier extends Notifier<ExpertSessionState> {
       _socket?.dispose();
     });
 
-    Future.microtask(() => initSocket());
+    Future.microtask(() {
+      initSocket();
+      fetchMyReviews();
+    });
 
     return const ExpertSessionState();
   }
@@ -272,6 +287,25 @@ class ExpertSessionNotifier extends Notifier<ExpertSessionState> {
 
   void setPresence(String status) {
     _socket?.emit('presence:set', {'status': status});
+  }
+
+  Future<void> fetchMyReviews() async {
+    try {
+      final client = ref.read(apiClientProvider);
+      final res = await client.dio.get('/reviews/me');
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        final reviews = (res.data['reviews'] as List<dynamic>? ?? [])
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+        state = state.copyWith(
+          averageRating: (res.data['averageRating'] as num?)?.toDouble() ?? 5.0,
+          totalReviews: res.data['totalReviews'] as int? ?? reviews.length,
+          myReviews: reviews,
+        );
+      }
+    } catch (e) {
+      debugPrint('[ExpertReviews] Error fetching reviews: $e');
+    }
   }
 }
 

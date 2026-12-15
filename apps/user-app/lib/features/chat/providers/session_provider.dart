@@ -267,11 +267,26 @@ class SessionNotifier extends Notifier<SessionState> {
     state = state.copyWith(experts: updatedList);
   }
 
-  Future<void> fetchExperts() async {
+  Future<void> fetchExperts({
+    String? search,
+    String? expertise,
+    String? language,
+    double? maxPriceRupees,
+    double? minRating,
+    String? sortBy,
+  }) async {
     try {
       state = state.copyWith(isLoading: true, clearErrorMessage: true);
       final client = ref.read(apiClientProvider);
-      final res = await client.dio.get('/sessions/experts');
+      final query = <String, dynamic>{};
+      if (search != null && search.trim().isNotEmpty) query['search'] = search.trim();
+      if (expertise != null && expertise.isNotEmpty) query['expertise'] = expertise;
+      if (language != null && language.isNotEmpty) query['language'] = language;
+      if (maxPriceRupees != null) query['maxPriceRupees'] = maxPriceRupees.toString();
+      if (minRating != null) query['minRating'] = minRating.toString();
+      if (sortBy != null && sortBy.isNotEmpty) query['sortBy'] = sortBy;
+
+      final res = await client.dio.get('/sessions/experts', queryParameters: query);
 
       if (res.statusCode == 200 && res.data is List) {
         final list = (res.data as List)
@@ -284,6 +299,29 @@ class SessionNotifier extends Notifier<SessionState> {
         isLoading: false,
         errorMessage: 'Failed to fetch astrologers: ${e.toString()}',
       );
+    }
+  }
+
+  Future<bool> submitReview({
+    required String sessionId,
+    required int rating,
+    String? comment,
+  }) async {
+    try {
+      final client = ref.read(apiClientProvider);
+      final res = await client.dio.post('/reviews', data: {
+        'sessionId': sessionId,
+        'rating': rating,
+        if (comment != null && comment.trim().isNotEmpty) 'comment': comment.trim(),
+      });
+      if (res.statusCode == 201 || res.statusCode == 200) {
+        await fetchExperts();
+        return true;
+      }
+      return false;
+    } catch (e) {
+      debugPrint('[Review] Error submitting review: $e');
+      return false;
     }
   }
 
