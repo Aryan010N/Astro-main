@@ -419,6 +419,7 @@ This is the real leverage point for moving fast without reinventing solved probl
 - [ ] Legal/compliance advisor (for Terms, Privacy Policy, payment compliance)
 
 ### F. Pre-Launch Checklist
+- [ ] **CRITICAL ENV CHECK (`NODE_ENV=production`):** Explicitly verify `NODE_ENV=production` is set in all production deployment configs. Security gates (`POST /wallet/simulate-payment` block in SEC-01, `POST /wallet/deduct` admin-only gate in SEC-02, and placeholder `RAZORPAY_WEBHOOK_SECRET` startup fail-fast in SEC-06) rely on `NODE_ENV === 'production'` — a missing/misconfigured `NODE_ENV` silently reopens mock payment credits.
 - [ ] Wallet/billing tested under failure conditions (network drop, double payment, webhook delay)
 - [ ] Load test on Socket server with simulated concurrent sessions
 - [ ] App Store + Play Store compliance items complete (Account Deletion, Apple Sign-In if needed, Data Safety form)

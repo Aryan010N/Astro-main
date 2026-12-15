@@ -10,6 +10,7 @@ import '../../chat/providers/session_provider.dart';
 import '../../chat/models/expert_presence_model.dart';
 import '../../chat/screens/chat_screen.dart';
 import '../../chat/screens/expert_profile_screen.dart';
+import '../../free_tools/screens/free_tools_screen.dart';
 
 class PlaceholderHomeScreen extends ConsumerStatefulWidget {
   const PlaceholderHomeScreen({super.key});
@@ -72,6 +73,16 @@ class _PlaceholderHomeScreenState extends ConsumerState<PlaceholderHomeScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Free Horoscope & Kundli',
+            icon: const Icon(Icons.auto_awesome_mosaic_outlined, color: AppTheme.goldAccent),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const FreeToolsScreen()),
+              );
+            },
+          ),
           const WalletBalanceChip(),
           const SizedBox(width: 8),
           IconButton(

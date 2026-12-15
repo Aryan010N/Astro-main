@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../../free_tools/screens/free_tools_screen.dart';
 import 'otp_screen.dart';
 
 class PhoneEntryScreen extends ConsumerStatefulWidget {
@@ -244,7 +245,28 @@ class _PhoneEntryScreenState extends ConsumerState<PhoneEntryScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
+
+                  // Acquisition Funnel: No-Login Free Tools CTA
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.goldAccent,
+                      side: const BorderSide(color: AppTheme.goldAccent),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.auto_awesome, size: 18),
+                    label: const Text('Try Free Horoscope, Kundli & Match'),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const FreeToolsScreen()),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 20),
 
                   // Footer note
                   Text(

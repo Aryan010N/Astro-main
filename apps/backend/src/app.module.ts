@@ -8,6 +8,7 @@ import { AdminModule } from './admin/admin.module.js';
 import { WalletModule } from './wallet/wallet.module.js';
 import { SessionsModule } from './sessions/sessions.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
+import { FreeToolsModule } from './free-tools/free-tools.module.js';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { ReviewsModule } from './reviews/reviews.module.js';
     WalletModule,
     SessionsModule,
     ReviewsModule,
+    FreeToolsModule,
   ],
 })
 export class AppModule {}

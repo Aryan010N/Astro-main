@@ -248,8 +248,8 @@ Following `astro-app-project-phases.md`:
 | **Phase 4** | Redis presence tracking, 1:1 session engine, state machine & per-second billing | Completed |
 | **Phase 5** | Extended Chat features (rich media, read receipts, attachments) | Deferred (Chat MVP live in Phase 4) |
 | **Phase 6** | Reviews, expert profile, discovery search/filters & admin moderation | Completed |
-| **Phase 7** | Free Tools (Daily horoscope, Kundli, Compatibility — acquisition funnel) | Up Next |
-| **Phase 8** | Audio & Video calling infrastructure (Agora/Twilio decision required) | Decision Point / Planned |
+| **Phase 7** | Free Tools (Daily horoscope, Kundli, Compatibility — Prokerala API adapter) | Completed |
+| **Phase 8** | Audio & Video calling infrastructure (Agora vs. Twilio vendor decision required) | Decision Point / Up Next |
 | **Phase 8** | Fraud prevention, call drop compensation & dispute handling | Planned |
 | **Phase 9** | Advanced Admin tools, payout settlement batches & analytics | Planned |
 | **Phase 10** | Production security hardening, load testing & store submissions | Planned |

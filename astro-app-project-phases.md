@@ -111,15 +111,16 @@ This covers everything from idea to post-launch, across Product, Design, Enginee
 
 ---
 
-## PHASE 7 — Free Tools (Acquisition Funnel) (Week 10–12, can run parallel to Phase 6)
+## PHASE 7 — Free Tools (Acquisition Funnel) (Week 10–12) [COMPLETED]
 
-- [ ] Astrology calculation engine integration (kundli/birth chart — build in-house or license a library/API)
-- [ ] Free daily horoscope screen
-- [ ] Free kundli generation flow
-- [ ] Compatibility/match-making calculator
-- [ ] CTA nudges from free tools → paid chat
+- [x] Licensed astrology API adapter (`ProkeralaApiService` with OAuth2 + Redis caching + sandbox fallback when placeholder keys are set)
+- [x] Free daily horoscope screen & public API (`GET /free-tools/horoscope/daily`)
+- [x] Free kundli generation flow & public API (`POST /free-tools/kundli`)
+- [x] Compatibility/match-making calculator & public API (`POST /free-tools/compatibility`)
+- [x] Paid chat CTA nudges on all 3 free tools screens + no-login entry from `PhoneEntryScreen`
+- [x] Automated E2E test suite (`tests/free-tools-e2e.mjs`)
 
-**Output:** Free, no-login-required (or light-login) tools that drive installs.
+**Output:** Free, no-login-required acquisition funnel tools live with paid consultation CTAs.
 
 ---
 
