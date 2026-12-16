@@ -187,6 +187,25 @@ class ExpertSessionNotifier extends Notifier<ExpertSessionState> {
           clearActiveSession: true,
         );
       });
+
+      _socket!.on('session:connect_failed', (data) {
+        _stopLocalTimer();
+        state = state.copyWith(
+          activeSession: state.activeSession?.copyWith(status: 'CONNECT_FAILED'),
+        );
+      });
+
+      _socket!.on('call:downgraded', (data) {
+        if (state.activeSession != null && data is Map) {
+          final newRate = (data['newRateInRupees'] as num?)?.toDouble();
+          state = state.copyWith(
+            activeSession: state.activeSession!.copyWith(
+              sessionType: 'AUDIO',
+              rateInRupees: newRate,
+            ),
+          );
+        }
+      });
     } catch (e) {
       debugPrint('[ExpertSocket] Error initializing socket: $e');
     }
@@ -287,6 +306,27 @@ class ExpertSessionNotifier extends Notifier<ExpertSessionState> {
 
   void setPresence(String status) {
     _socket?.emit('presence:set', {'status': status});
+  }
+
+  Future<Map<String, dynamic>?> fetchAgoraToken(String sessionId) async {
+    try {
+      final client = ref.read(apiClientProvider);
+      final res = await client.dio.post('/sessions/$sessionId/agora-token');
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        return Map<String, dynamic>.from(res.data as Map);
+      }
+    } catch (e) {
+      debugPrint('[ExpertAgora] Error fetching RTC token: $e');
+    }
+    return null;
+  }
+
+  void emitMediaConnected(String sessionId) {
+    _socket?.emit('call:media_connected', {'sessionId': sessionId});
+  }
+
+  void emitConnectFailed(String sessionId, [String reason = 'ICE_NEGOTIATION_FAILED']) {
+    _socket?.emit('call:connect_failed', {'sessionId': sessionId, 'reason': reason});
   }
 
   Future<void> fetchMyReviews() async {

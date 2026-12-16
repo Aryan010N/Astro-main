@@ -299,5 +299,58 @@ export class SessionsGateway
     );
     return { success: true, messageId: msg.id };
   }
+
+  @SubscribeMessage('call:media_connected')
+  async handleCallMediaConnected(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { sessionId: string },
+  ) {
+    const userMeta = this.socketUserMap.get(client.id);
+    if (!userMeta) return { error: 'UNAUTHORIZED' };
+
+    try {
+      client.join(`session:${data.sessionId}`);
+      const session = await this.sessionsService.confirmMediaConnected(userMeta.userId, data.sessionId);
+      return { success: true, session };
+    } catch (err: any) {
+      return { error: err.message };
+    }
+  }
+
+  @SubscribeMessage('call:connect_failed')
+  async handleCallConnectFailed(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { sessionId: string; reason?: string },
+  ) {
+    const userMeta = this.socketUserMap.get(client.id);
+    if (!userMeta) return { error: 'UNAUTHORIZED' };
+
+    try {
+      const session = await this.sessionsService.handleConnectFailed(
+        userMeta.userId,
+        data.sessionId,
+        data.reason,
+      );
+      return { success: true, session };
+    } catch (err: any) {
+      return { error: err.message };
+    }
+  }
+
+  @SubscribeMessage('call:downgrade_to_audio')
+  async handleCallDowngradeToAudio(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { sessionId: string },
+  ) {
+    const userMeta = this.socketUserMap.get(client.id);
+    if (!userMeta) return { error: 'UNAUTHORIZED' };
+
+    try {
+      const result = await this.sessionsService.downgradeVideoToAudio(userMeta.userId, data.sessionId);
+      return { success: true, ...result };
+    } catch (err: any) {
+      return { error: err.message };
+    }
+  }
 }
 

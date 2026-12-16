@@ -10,6 +10,7 @@ import '../../chat/providers/session_provider.dart';
 import '../../chat/models/expert_presence_model.dart';
 import '../../chat/screens/chat_screen.dart';
 import '../../chat/screens/expert_profile_screen.dart';
+import '../../call/screens/call_screen.dart';
 import '../../free_tools/screens/free_tools_screen.dart';
 
 class PlaceholderHomeScreen extends ConsumerStatefulWidget {
@@ -470,85 +471,132 @@ class _PlaceholderHomeScreenState extends ConsumerState<PlaceholderHomeScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Rate',
-                        style: GoogleFonts.inter(fontSize: 11, color: AppTheme.textMuted),
-                      ),
-                      Text(
-                        '₹${expert.chatRateInRupees.toStringAsFixed(2)}/min',
-                        style: GoogleFonts.inter(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                    ],
+                  _buildConsultButton(
+                    context: context,
+                    ref: ref,
+                    expert: expert,
+                    sessionType: 'CHAT',
+                    label: 'Chat',
+                    rate: expert.chatRateInRupees,
+                    icon: Icons.chat_bubble_outline,
+                    isOnline: isOnline,
+                    isBusy: isBusy,
+                    userWalletRupees: userWalletRupees,
                   ),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isOnline ? AppTheme.goldAccent : AppTheme.midnightBackground,
-                      foregroundColor: isOnline ? AppTheme.midnightBackground : AppTheme.textMuted,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(
-                          color: isOnline ? AppTheme.goldAccent : AppTheme.midnightBorder,
-                        ),
-                      ),
-                    ),
-                    icon: Icon(
-                      isOnline ? Icons.chat : (isBusy ? Icons.hourglass_empty : Icons.do_not_disturb),
-                      size: 16,
-                    ),
-                    label: Text(
-                      isOnline ? 'Chat Now' : (isBusy ? 'Busy' : 'Offline'),
-                      style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.bold),
-                    ),
-                    onPressed: !isOnline
-                        ? null
-                        : () async {
-                            if (userWalletRupees < expert.chatRateInRupees) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Minimum balance of ₹${expert.chatRateInRupees.toStringAsFixed(2)} required. Please recharge.',
-                                  ),
-                                  action: SnackBarAction(
-                                    label: 'Recharge',
-                                    textColor: AppTheme.goldAccent,
-                                    onPressed: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(builder: (_) => const WalletScreen()),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-
-                            final success = await ref
-                                .read(sessionProvider.notifier)
-                                .requestSession(expert);
-
-                            if (success && context.mounted) {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => ChatScreen(expertName: expert.name),
-                                ),
-                              );
-                            }
-                          },
+                  const SizedBox(width: 8),
+                  _buildConsultButton(
+                    context: context,
+                    ref: ref,
+                    expert: expert,
+                    sessionType: 'AUDIO',
+                    label: 'Audio',
+                    rate: expert.callRateInRupees,
+                    icon: Icons.call_outlined,
+                    isOnline: isOnline,
+                    isBusy: isBusy,
+                    userWalletRupees: userWalletRupees,
+                  ),
+                  const SizedBox(width: 8),
+                  _buildConsultButton(
+                    context: context,
+                    ref: ref,
+                    expert: expert,
+                    sessionType: 'VIDEO',
+                    label: 'Video',
+                    rate: expert.videoRateInRupees,
+                    icon: Icons.videocam_outlined,
+                    isOnline: isOnline,
+                    isBusy: isBusy,
+                    userWalletRupees: userWalletRupees,
                   ),
                 ],
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConsultButton({
+    required BuildContext context,
+    required WidgetRef ref,
+    required ExpertWithPresence expert,
+    required String sessionType,
+    required String label,
+    required double rate,
+    required IconData icon,
+    required bool isOnline,
+    required bool isBusy,
+    required double userWalletRupees,
+  }) {
+    return Expanded(
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: isOnline ? AppTheme.goldAccent : AppTheme.midnightBackground,
+          foregroundColor: isOnline ? AppTheme.midnightBackground : AppTheme.textMuted,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(
+              color: isOnline ? AppTheme.goldAccent : AppTheme.midnightBorder,
+            ),
+          ),
+        ),
+        onPressed: !isOnline
+            ? null
+            : () async {
+                if (userWalletRupees < rate) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Minimum balance of ₹${rate.toStringAsFixed(0)} required for $label. Please recharge.',
+                      ),
+                      action: SnackBarAction(
+                        label: 'Recharge',
+                        textColor: AppTheme.goldAccent,
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const WalletScreen()),
+                          );
+                        },
+                      ),
+                    ),
+                  );
+                  return;
+                }
+
+                final success = await ref
+                    .read(sessionProvider.notifier)
+                    .requestSession(expert, sessionType: sessionType);
+
+                if (success && context.mounted) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => sessionType == 'CHAT'
+                          ? ChatScreen(expertName: expert.name)
+                          : CallScreen(
+                              expertName: expert.name,
+                              initialSessionType: sessionType,
+                            ),
+                    ),
+                  );
+                }
+              },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(isOnline ? icon : (isBusy ? Icons.hourglass_empty : Icons.do_not_disturb), size: 16),
+            const SizedBox(height: 2),
+            Text(
+              isOnline ? '$label ₹${rate.toStringAsFixed(0)}' : (isBusy ? 'Busy' : 'Offline'),
+              style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.bold),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ),
       ),
     );

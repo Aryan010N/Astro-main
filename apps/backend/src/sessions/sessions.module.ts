@@ -9,6 +9,7 @@ import { SessionsGateway } from './sessions.gateway.js';
 import { PresenceService } from './presence.service.js';
 import { SessionLockService } from './session-lock.service.js';
 import { BillingEngineService } from './billing-engine.service.js';
+import { AgoraService } from './agora.service.js';
 
 @Module({
   imports: [
@@ -24,12 +25,14 @@ import { BillingEngineService } from './billing-engine.service.js';
     PresenceService,
     SessionLockService,
     BillingEngineService,
+    AgoraService,
   ],
   exports: [
     SessionsService,
     PresenceService,
     BillingEngineService,
     SessionLockService,
+    AgoraService,
   ],
 })
 export class SessionsModule {}

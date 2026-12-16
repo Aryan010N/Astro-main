@@ -57,6 +57,7 @@ enum SessionStatus {
   REQUESTED
   ACCEPTED
   CANCELLED
+  CONNECT_FAILED
   CONNECTING
   ACTIVE
   RECONNECTING
@@ -152,6 +153,7 @@ model ConsultationSession {
   endedAt          DateTime?     @map("ended_at")
   rejectionReason  String?       @map("rejection_reason")
   endReason        String?       @map("end_reason")
+  agoraChannelName String?       @map("agora_channel_name")
   metadata         Json?         @map("metadata")
   createdAt        DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @updatedAt @map("updated_at")

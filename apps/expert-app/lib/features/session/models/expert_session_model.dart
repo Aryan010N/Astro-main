@@ -56,6 +56,8 @@ class ExpertActiveSession {
   });
 
   ExpertActiveSession copyWith({
+    String? sessionType,
+    double? rateInRupees,
     String? status,
     int? durationSeconds,
     double? totalBilledRupees,
@@ -66,9 +68,9 @@ class ExpertActiveSession {
       id: id,
       userId: userId,
       userName: userName,
-      sessionType: sessionType,
+      sessionType: sessionType ?? this.sessionType,
       status: status ?? this.status,
-      rateInRupees: rateInRupees,
+      rateInRupees: rateInRupees ?? this.rateInRupees,
       durationSeconds: durationSeconds ?? this.durationSeconds,
       totalBilledRupees: totalBilledRupees ?? this.totalBilledRupees,
       isPaused: isPaused ?? this.isPaused,

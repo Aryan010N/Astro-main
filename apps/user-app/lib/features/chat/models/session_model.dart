@@ -57,6 +57,9 @@ class ConsultationSession {
   }
 
   ConsultationSession copyWith({
+    String? sessionType,
+    double? rateInRupees,
+    String? rateInPaise,
     String? status,
     int? durationSeconds,
     double? totalBilledRupees,
@@ -71,10 +74,10 @@ class ConsultationSession {
       userId: userId,
       expertId: expertId,
       expertName: expertName,
-      sessionType: sessionType,
+      sessionType: sessionType ?? this.sessionType,
       status: status ?? this.status,
-      rateInRupees: rateInRupees,
-      rateInPaise: rateInPaise,
+      rateInRupees: rateInRupees ?? this.rateInRupees,
+      rateInPaise: rateInPaise ?? this.rateInPaise,
       durationSeconds: durationSeconds ?? this.durationSeconds,
       totalBilledRupees: totalBilledRupees ?? this.totalBilledRupees,
       totalBilledPaise: totalBilledPaise ?? this.totalBilledPaise,

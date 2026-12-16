@@ -124,15 +124,17 @@ This covers everything from idea to post-launch, across Product, Design, Enginee
 
 ---
 
-## PHASE 8 — Audio & Video Calling (Week 12–15)
+## PHASE 8 — Audio & Video Calling (Week 12–15) [IMPLEMENTED — PENDING LIVE DOCKER E2E]
 
-- [ ] Agora/Twilio SDK integration (both platforms)
-- [ ] Call UI (incoming/outgoing, mute, speaker, end call)
-- [ ] Call-specific billing (same engine as chat, different rate)
-- [ ] Video call UI + camera permissions handling
-- [ ] Call quality fallback handling (auto-reconnect, poor network UX)
+- [x] Agora SDK integration (`agora-token` on backend, `agora_rtc_engine` + `permission_handler` on Flutter)
+- [x] Short-lived single-session Agora RTC token endpoint (`POST /sessions/:id/agora-token`)
+- [x] Audio & Video call UI (`CallScreen` in `user-app`, `ExpertCallScreen` in `expert-app`) with mute, speaker, camera flip, and live billing timer
+- [x] Call-specific billing (`callRateInPaise` / `videoRateInPaise`) starting strictly at media-confirmed `ACTIVE`
+- [x] Mid-call Video → Audio downgrade (`call:downgrade_to_audio`) splitting ledger entries cleanly
+- [x] Connection failure (`CONNECT_FAILED` with zero wallet impact) & mid-call reconnection grace window
+- [x] Automated E2E test written (`tests/calling-billing-e2e.mjs`) — awaiting Docker Desktop start for live execution
 
-**Output:** Full chat + audio + video session suite live.
+**Output:** Full chat + audio + video session suite implemented.
 
 ---
 

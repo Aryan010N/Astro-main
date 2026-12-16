@@ -14,12 +14,14 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { PresenceService } from './presence.service.js';
 import { SessionLockService } from './session-lock.service.js';
 import { BillingEngineService } from './billing-engine.service.js';
+import { AgoraService } from './agora.service.js';
 
 @Injectable()
 export class SessionsService {
   private readonly logger = new Logger(SessionsService.name);
   private readonly requestTimeouts = new Map<string, NodeJS.Timeout>();
   private readonly readyParties = new Map<string, Set<string>>(); // sessionId -> set of userIds joined
+  private readonly mediaReadyParties = new Map<string, Set<string>>(); // sessionId -> set of userIds media-connected
 
   // Gateway notification hooks
   private emitToUserCallback?: (userId: string, event: string, payload: any) => void;
@@ -33,6 +35,7 @@ export class SessionsService {
     private readonly presenceService: PresenceService,
     private readonly lockService: SessionLockService,
     private readonly billingEngine: BillingEngineService,
+    private readonly agoraService: AgoraService,
   ) {
     // Wire billing engine callbacks
     this.billingEngine.registerCallbacks(
@@ -314,6 +317,18 @@ export class SessionsService {
     const expertJoined = parties.has(session.expertId) || parties.has(session.expert.userId);
 
     if (userJoined && expertJoined && session.status === SessionStatus.CONNECTING) {
+      // For AUDIO/VIDEO calls, wait until BOTH parties confirm Agora media is connected (Section 7A.3)
+      if (session.sessionType !== SessionType.CHAT) {
+        if (this.emitToSessionCallback) {
+          this.emitToSessionCallback(sessionId, 'session:connecting_media', {
+            sessionId,
+            sessionType: session.sessionType,
+            status: 'CONNECTING',
+          });
+        }
+        return this.serializeSession(session);
+      }
+
       const now = new Date();
       const activeSession = await this.prisma.consultationSession.update({
         where: { id: sessionId },
@@ -329,6 +344,7 @@ export class SessionsService {
         session.userId,
         session.expertId,
         Number(session.rateInPaise),
+        session.sessionType,
       );
 
       if (this.emitToSessionCallback) {
@@ -343,6 +359,233 @@ export class SessionsService {
       this.logger.log(`Both parties confirmed present. Session ${sessionId} is now ACTIVE! Billing engine started.`);
       return this.serializeSession(activeSession);
     }
+  }
+
+  /**
+   * Generate a short-lived, single-session Agora RTC token for an authorized participant.
+   */
+  async generateAgoraToken(userId: string, sessionId: string) {
+    const session = await this.prisma.consultationSession.findUnique({
+      where: { id: sessionId },
+      include: { expert: true },
+    });
+
+    if (!session) throw new NotFoundException('Session not found');
+    if (session.userId !== userId && session.expert.userId !== userId) {
+      throw new UnauthorizedException('Not authorized to access Agora token for this consultation');
+    }
+    if (session.sessionType === SessionType.CHAT) {
+      throw new BadRequestException('Agora tokens are only issued for AUDIO or VIDEO consultations');
+    }
+    if (
+      session.status === SessionStatus.CANCELLED ||
+      session.status === SessionStatus.CONNECT_FAILED ||
+      session.status === SessionStatus.ENDED ||
+      session.status === SessionStatus.FORCE_ENDED
+    ) {
+      throw new BadRequestException(`Cannot issue Agora token for session in ${session.status} state`);
+    }
+
+    const tokenPayload = this.agoraService.generateRtcToken(sessionId, userId);
+
+    if (!session.agoraChannelName) {
+      await this.prisma.consultationSession.update({
+        where: { id: sessionId },
+        data: { agoraChannelName: tokenPayload.channelName },
+      });
+    }
+
+    return {
+      ...tokenPayload,
+      sessionId,
+      sessionType: session.sessionType,
+      rateInPaise: session.rateInPaise.toString(),
+      rateInRupees: Number(session.rateInPaise) / 100,
+    };
+  }
+
+  /**
+   * Media connected confirmation for AUDIO / VIDEO calls (Section 7A.3):
+   * Billing starts ONLY when BOTH parties' media is confirmed connected.
+   */
+  async confirmMediaConnected(participantId: string, sessionId: string) {
+    const session = await this.prisma.consultationSession.findUnique({
+      where: { id: sessionId },
+      include: { expert: true },
+    });
+
+    if (!session) throw new NotFoundException('Session not found');
+    if (
+      session.userId !== participantId &&
+      session.expert.userId !== participantId &&
+      session.expertId !== participantId
+    ) {
+      throw new UnauthorizedException('Not authorized for this consultation');
+    }
+
+    if (session.status !== SessionStatus.CONNECTING) {
+      return this.serializeSession(session);
+    }
+
+    let mediaParties = this.mediaReadyParties.get(sessionId);
+    if (!mediaParties) {
+      mediaParties = new Set<string>();
+      this.mediaReadyParties.set(sessionId, mediaParties);
+    }
+    mediaParties.add(participantId);
+
+    const userMediaReady = mediaParties.has(session.userId);
+    const expertMediaReady =
+      mediaParties.has(session.expertId) || mediaParties.has(session.expert.userId);
+
+    if (userMediaReady && expertMediaReady) {
+      const now = new Date();
+      const activeSession = await this.prisma.consultationSession.update({
+        where: { id: sessionId },
+        data: {
+          status: SessionStatus.ACTIVE,
+          startedAt: now,
+        },
+      });
+
+      this.billingEngine.startBilling(
+        sessionId,
+        session.userId,
+        session.expertId,
+        Number(session.rateInPaise),
+        session.sessionType,
+      );
+
+      if (this.emitToSessionCallback) {
+        this.emitToSessionCallback(sessionId, 'session:started', {
+          sessionId,
+          status: 'ACTIVE',
+          sessionType: session.sessionType,
+          startedAt: now.toISOString(),
+          rateInRupees: Number(session.rateInPaise) / 100,
+        });
+      }
+
+      this.logger.log(`Both parties media connected! ${session.sessionType} session ${sessionId} is now ACTIVE.`);
+      return this.serializeSession(activeSession);
+    }
+
+    return this.serializeSession(session);
+  }
+
+  /**
+   * Handle ICE / Agora media connection failure before ACTIVE (Section 7A.4):
+   * Transitions to CONNECT_FAILED with ZERO wallet impact.
+   */
+  async handleConnectFailed(participantId: string, sessionId: string, reason = 'ICE_NEGOTIATION_FAILED') {
+    const session = await this.prisma.consultationSession.findUnique({
+      where: { id: sessionId },
+      include: { expert: true },
+    });
+
+    if (!session) throw new NotFoundException('Session not found');
+    if (
+      session.userId !== participantId &&
+      session.expert.userId !== participantId &&
+      session.expertId !== participantId
+    ) {
+      throw new UnauthorizedException('Not authorized for this consultation');
+    }
+
+    if (
+      session.status === SessionStatus.ACTIVE ||
+      session.status === SessionStatus.ENDED ||
+      session.status === SessionStatus.FORCE_ENDED
+    ) {
+      return this.serializeSession(session);
+    }
+
+    const timer = this.requestTimeouts.get(sessionId);
+    if (timer) {
+      clearTimeout(timer);
+      this.requestTimeouts.delete(sessionId);
+    }
+    this.readyParties.delete(sessionId);
+    this.mediaReadyParties.delete(sessionId);
+
+    await this.lockService.releaseLock(session.expertId, sessionId);
+    await this.presenceService.setPresence(session.expertId, 'ONLINE');
+
+    const updated = await this.prisma.consultationSession.update({
+      where: { id: sessionId },
+      data: {
+        status: SessionStatus.CONNECT_FAILED,
+        endReason: reason,
+        endedAt: new Date(),
+      },
+    });
+
+    const payload = {
+      sessionId,
+      status: 'CONNECT_FAILED',
+      reason,
+      message: 'Call failed to establish media connection. Zero charges incurred.',
+    };
+
+    if (this.emitToSessionCallback) {
+      this.emitToSessionCallback(sessionId, 'session:connect_failed', payload);
+    }
+    if (this.emitToUserCallback) {
+      this.emitToUserCallback(session.userId, 'session:connect_failed', payload);
+    }
+    if (this.emitToExpertCallback) {
+      this.emitToExpertCallback(session.expertId, 'session:connect_failed', payload);
+    }
+
+    this.logger.warn(`Session ${sessionId} marked CONNECT_FAILED (${reason}). Zero wallet impact.`);
+    return this.serializeSession(updated);
+  }
+
+  /**
+   * Mid-call Video -> Audio downgrade (Section 7A.4):
+   * Flushes video portion at video rate, switches to audio rate, and splits ledger cleanly.
+   */
+  async downgradeVideoToAudio(actorUserId: string, sessionId: string) {
+    const session = await this.prisma.consultationSession.findUnique({
+      where: { id: sessionId },
+      include: { expert: true },
+    });
+
+    if (!session) throw new NotFoundException('Session not found');
+    if (session.userId !== actorUserId && session.expert.userId !== actorUserId) {
+      throw new UnauthorizedException('Not authorized for this consultation');
+    }
+    if (session.sessionType !== SessionType.VIDEO) {
+      throw new BadRequestException('Only active VIDEO consultations can be downgraded to AUDIO');
+    }
+    if (session.status !== SessionStatus.ACTIVE && session.status !== SessionStatus.RECONNECTING) {
+      throw new BadRequestException(`Cannot downgrade session in ${session.status} state`);
+    }
+
+    const audioRatePaise = Number(session.expert.callRateInPaise);
+    const switchResult = await this.billingEngine.switchRate(sessionId, audioRatePaise, 'AUDIO');
+
+    await this.prisma.consultationSession.update({
+      where: { id: sessionId },
+      data: {
+        sessionType: SessionType.AUDIO,
+        rateInPaise: session.expert.callRateInPaise,
+      },
+    });
+
+    const payload = {
+      sessionId,
+      newSessionType: 'AUDIO',
+      newRateInPaise: session.expert.callRateInPaise.toString(),
+      newRateInRupees: audioRatePaise / 100,
+      totalBilledPaise: switchResult?.totalBilledPaise?.toString() || '0',
+    };
+
+    if (this.emitToSessionCallback) {
+      this.emitToSessionCallback(sessionId, 'call:downgraded', payload);
+    }
+
+    return payload;
   }
 
   /**
@@ -413,6 +656,7 @@ export class SessionsService {
 
     const { durationSeconds, totalBilledPaise } = this.billingEngine.stopBilling(sessionId);
     this.readyParties.delete(sessionId);
+    this.mediaReadyParties.delete(sessionId);
 
     // Release locks & restore presence
     await this.lockService.releaseLock(session.expertId, sessionId);
@@ -673,7 +917,9 @@ export class SessionsService {
       chatRateInPaise: e.chatRateInPaise.toString(),
       chatRateInRupees: Number(e.chatRateInPaise) / 100,
       callRateInPaise: e.callRateInPaise.toString(),
+      callRateInRupees: Number(e.callRateInPaise) / 100,
       videoRateInPaise: e.videoRateInPaise.toString(),
+      videoRateInRupees: Number(e.videoRateInPaise) / 100,
       rating: e.rating,
       totalReviews: e.totalReviews,
       totalConsultations: e.totalConsultations,

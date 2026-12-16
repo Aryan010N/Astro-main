@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/expert_session_model.dart';
 import '../providers/expert_session_provider.dart';
 import 'expert_chat_screen.dart';
+import 'expert_call_screen.dart';
 
 class IncomingRequestDialog extends ConsumerStatefulWidget {
   final IncomingSessionRequest request;
@@ -210,7 +211,12 @@ class _IncomingRequestDialogState extends ConsumerState<IncomingRequestDialog> {
                       Navigator.of(context).pop();
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => ExpertChatScreen(userName: widget.request.userName),
+                          builder: (_) => widget.request.sessionType == 'CHAT'
+                              ? ExpertChatScreen(userName: widget.request.userName)
+                              : ExpertCallScreen(
+                                  userName: widget.request.userName,
+                                  initialSessionType: widget.request.sessionType,
+                                ),
                         ),
                       );
                     },

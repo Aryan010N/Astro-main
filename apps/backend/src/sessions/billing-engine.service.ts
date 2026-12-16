@@ -6,6 +6,7 @@ export interface ActiveSessionContext {
   sessionId: string;
   userId: string;
   expertId: string;
+  sessionType: 'CHAT' | 'AUDIO' | 'VIDEO';
   rateInPaisePerMinute: number;
   status: 'ACTIVE' | 'RECONNECTING';
   startedAt: number; // ms timestamp
@@ -64,12 +65,19 @@ export class BillingEngineService {
    * Start billing when session transitions to ACTIVE
    * (Media/Chat confirmed present on both sides per Section 7A.1 & 7A.3)
    */
-  startBilling(sessionId: string, userId: string, expertId: string, rateInPaisePerMinute: number) {
+  startBilling(
+    sessionId: string,
+    userId: string,
+    expertId: string,
+    rateInPaisePerMinute: number,
+    sessionType: 'CHAT' | 'AUDIO' | 'VIDEO' = 'CHAT',
+  ) {
     const now = Date.now();
     const ctx: ActiveSessionContext = {
       sessionId,
       userId,
       expertId,
+      sessionType,
       rateInPaisePerMinute,
       status: 'ACTIVE',
       startedAt: now,
@@ -81,7 +89,69 @@ export class BillingEngineService {
     };
 
     this.activeSessions.set(sessionId, ctx);
-    this.logger.log(`Billing started for session ${sessionId} at ₹${rateInPaisePerMinute / 100}/min`);
+    this.logger.log(`Billing started for ${sessionType} session ${sessionId} at ₹${rateInPaisePerMinute / 100}/min`);
+  }
+
+  /**
+   * Mid-call rate change (e.g., Video -> Audio downgrade per Section 7A.4).
+   * Flushes any unbilled elapsed seconds at the old rate first so the ledger
+   * splits cleanly into Video and Audio portions at the exact second of downgrade.
+   */
+  async switchRate(
+    sessionId: string,
+    newRateInPaisePerMinute: number,
+    newSessionType: 'CHAT' | 'AUDIO' | 'VIDEO' = 'AUDIO',
+  ) {
+    const ctx = this.activeSessions.get(sessionId);
+    if (!ctx) return null;
+
+    const now = Date.now();
+    const elapsedSeconds = Math.max(1, Math.round((now - ctx.lastTickAt) / 1000));
+    const oldRate = ctx.rateInPaisePerMinute;
+    const oldType = ctx.sessionType;
+
+    // Flush unbilled portion at old rate before switching
+    if (ctx.status === 'ACTIVE' && !ctx.isBillingPaused) {
+      const paisePerSecond = oldRate / 60;
+      const flushBilledPaise = Math.ceil(paisePerSecond * elapsedSeconds);
+      ctx.lastTickAt = now;
+      ctx.totalDurationSeconds += elapsedSeconds;
+
+      const deductResult = await this.walletService.deductBalance(
+        ctx.userId,
+        flushBilledPaise,
+        TransactionType.SESSION_CHARGE,
+        sessionId,
+        `${oldType} portion before ${newSessionType} downgrade (${elapsedSeconds}s @ ₹${oldRate / 100}/min)`,
+      );
+      ctx.totalBilledPaise += flushBilledPaise;
+
+      if (this.onBillingTickCallback) {
+        this.onBillingTickCallback({
+          sessionId,
+          elapsedSeconds,
+          tickBilledPaise: flushBilledPaise,
+          totalBilledPaise: ctx.totalBilledPaise,
+          remainingBalancePaise: deductResult.balanceInPaise,
+        });
+      }
+    } else {
+      ctx.lastTickAt = now;
+    }
+
+    ctx.rateInPaisePerMinute = newRateInPaisePerMinute;
+    ctx.sessionType = newSessionType;
+    this.logger.log(
+      `Session ${sessionId} switched from ${oldType} (₹${oldRate / 100}/min) to ${newSessionType} (₹${newRateInPaisePerMinute / 100}/min)`,
+    );
+
+    return {
+      sessionId,
+      previousRateInPaise: oldRate,
+      newRateInPaise: newRateInPaisePerMinute,
+      newSessionType,
+      totalBilledPaise: ctx.totalBilledPaise,
+    };
   }
 
   /**
@@ -190,16 +260,18 @@ export class BillingEngineService {
       if (ctx.status !== 'ACTIVE') continue;
 
       // Check Idle Timeout (Chat only: Section 7A.3)
-      const idleElapsedSec = (now - ctx.lastMessageAt) / 1000;
-      if (idleElapsedSec >= this.idleTimeoutSeconds && !ctx.isBillingPaused) {
-        ctx.isBillingPaused = true;
-        ctx.pauseReason = 'IDLE_TIMEOUT';
-        this.logger.log(`Session ${sessionId} has been idle for ${Math.round(idleElapsedSec)}s. Billing paused.`);
+      if (ctx.sessionType === 'CHAT') {
+        const idleElapsedSec = (now - ctx.lastMessageAt) / 1000;
+        if (idleElapsedSec >= this.idleTimeoutSeconds && !ctx.isBillingPaused) {
+          ctx.isBillingPaused = true;
+          ctx.pauseReason = 'IDLE_TIMEOUT';
+          this.logger.log(`Session ${sessionId} has been idle for ${Math.round(idleElapsedSec)}s. Billing paused.`);
 
-        if (this.onBillingStateChangeCallback) {
-          this.onBillingStateChangeCallback(sessionId, 'paused', 'IDLE_TIMEOUT');
+          if (this.onBillingStateChangeCallback) {
+            this.onBillingStateChangeCallback(sessionId, 'paused', 'IDLE_TIMEOUT');
+          }
+          continue;
         }
-        continue;
       }
 
       if (ctx.isBillingPaused) continue;
@@ -223,7 +295,7 @@ export class BillingEngineService {
           tickBilledPaise,
           TransactionType.SESSION_CHARGE,
           sessionId,
-          `Consultation billing tick (${elapsedSeconds}s @ ₹${ctx.rateInPaisePerMinute / 100}/min)`,
+          `${ctx.sessionType} billing tick (${elapsedSeconds}s @ ₹${ctx.rateInPaisePerMinute / 100}/min)`,
         );
 
         ctx.totalBilledPaise += tickBilledPaise;

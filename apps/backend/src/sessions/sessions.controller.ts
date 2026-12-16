@@ -110,4 +110,24 @@ export class SessionsController {
   ) {
     return this.sessionsService.endSession(id, userId, body.reason || 'USER_ENDED');
   }
+
+  @Post(':id/agora-token')
+  @ApiOperation({ summary: 'Generate short-lived single-session Agora RTC token' })
+  @ApiResponse({ status: 200, description: 'Agora App ID, channelName, token, and UID' })
+  async getAgoraToken(
+    @Param('id') id: string,
+    @CurrentUser('userId') userId: string,
+  ) {
+    return this.sessionsService.generateAgoraToken(userId, id);
+  }
+
+  @Post(':id/downgrade-audio')
+  @ApiOperation({ summary: 'Downgrade an active VIDEO call to AUDIO-only and split billing rate' })
+  @ApiResponse({ status: 200, description: 'Session downgraded to AUDIO with updated rate' })
+  async downgradeToAudio(
+    @Param('id') id: string,
+    @CurrentUser('userId') userId: string,
+  ) {
+    return this.sessionsService.downgradeVideoToAudio(userId, id);
+  }
 }

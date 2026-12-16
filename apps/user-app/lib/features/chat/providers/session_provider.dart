@@ -232,6 +232,28 @@ class SessionNotifier extends Notifier<SessionState> {
           clearCurrentSession: true,
         );
       });
+
+      _socket!.on('session:connect_failed', (data) {
+        _stopLocalTimer();
+        final msg = (data is Map) ? data['message']?.toString() : 'Call failed to establish media connection';
+        state = state.copyWith(
+          errorMessage: msg,
+          currentSession: state.currentSession?.copyWith(status: 'CONNECT_FAILED'),
+        );
+      });
+
+      _socket!.on('call:downgraded', (data) {
+        if (state.currentSession != null && data is Map) {
+          final newRate = (data['newRateInRupees'] as num?)?.toDouble();
+          state = state.copyWith(
+            currentSession: state.currentSession!.copyWith(
+              sessionType: 'AUDIO',
+              rateInRupees: newRate,
+              rateInPaise: data['newRateInPaise']?.toString(),
+            ),
+          );
+        }
+      });
     } catch (e) {
       debugPrint('[Socket] Error initializing socket: $e');
     }
@@ -325,14 +347,17 @@ class SessionNotifier extends Notifier<SessionState> {
     }
   }
 
-  Future<bool> requestSession(ExpertWithPresence expert) async {
+  Future<bool> requestSession(
+    ExpertWithPresence expert, {
+    String sessionType = 'CHAT',
+  }) async {
     try {
       state = state.copyWith(isLoading: true, clearErrorMessage: true, messages: []);
       final client = ref.read(apiClientProvider);
 
       final res = await client.dio.post('/sessions/request', data: {
         'expertId': expert.id,
-        'sessionType': 'CHAT',
+        'sessionType': sessionType,
       });
 
       if (res.statusCode == 201 || res.statusCode == 200) {
@@ -359,6 +384,31 @@ class SessionNotifier extends Notifier<SessionState> {
       state = state.copyWith(isLoading: false, errorMessage: msg);
       return false;
     }
+  }
+
+  Future<Map<String, dynamic>?> fetchAgoraToken(String sessionId) async {
+    try {
+      final client = ref.read(apiClientProvider);
+      final res = await client.dio.post('/sessions/$sessionId/agora-token');
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        return Map<String, dynamic>.from(res.data as Map);
+      }
+    } catch (e) {
+      debugPrint('[Agora] Error fetching RTC token: $e');
+    }
+    return null;
+  }
+
+  void emitMediaConnected(String sessionId) {
+    _socket?.emit('call:media_connected', {'sessionId': sessionId});
+  }
+
+  void emitConnectFailed(String sessionId, [String reason = 'ICE_NEGOTIATION_FAILED']) {
+    _socket?.emit('call:connect_failed', {'sessionId': sessionId, 'reason': reason});
+  }
+
+  void downgradeToAudio(String sessionId) {
+    _socket?.emit('call:downgrade_to_audio', {'sessionId': sessionId});
   }
 
   void sendMessage(String text) {

@@ -8,6 +8,8 @@ class ExpertWithPresence {
   final List<String> expertise;
   final double chatRateInRupees;
   final String chatRateInPaise;
+  final double callRateInRupees;
+  final double videoRateInRupees;
   final double rating;
   final int totalReviews;
   final int totalConsultations;
@@ -23,6 +25,8 @@ class ExpertWithPresence {
     required this.expertise,
     required this.chatRateInRupees,
     required this.chatRateInPaise,
+    this.callRateInRupees = 30.0,
+    this.videoRateInRupees = 50.0,
     required this.rating,
     this.totalReviews = 0,
     required this.totalConsultations,
@@ -40,6 +44,8 @@ class ExpertWithPresence {
       expertise: (json['expertise'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
       chatRateInRupees: (json['chatRateInRupees'] as num?)?.toDouble() ?? 20.0,
       chatRateInPaise: json['chatRateInPaise']?.toString() ?? '2000',
+      callRateInRupees: (json['callRateInRupees'] as num?)?.toDouble() ?? 30.0,
+      videoRateInRupees: (json['videoRateInRupees'] as num?)?.toDouble() ?? 50.0,
       rating: (json['rating'] as num?)?.toDouble() ?? 5.0,
       totalReviews: json['totalReviews'] as int? ?? 0,
       totalConsultations: json['totalConsultations'] as int? ?? 0,
@@ -58,6 +64,8 @@ class ExpertWithPresence {
       expertise: expertise,
       chatRateInRupees: chatRateInRupees,
       chatRateInPaise: chatRateInPaise,
+      callRateInRupees: callRateInRupees,
+      videoRateInRupees: videoRateInRupees,
       rating: rating,
       totalReviews: totalReviews,
       totalConsultations: totalConsultations,
